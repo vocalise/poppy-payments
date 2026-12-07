@@ -1,0 +1,14 @@
+# Changes to these files request a review from the listed people.
+# Everyone listed must have write access to the repository.
+
+# Default: the chair is asked to review everything.
+*                 @vocalise
+
+# Scope, rules and governance need the chair.
+/README.md        @vocalise
+/CONTRIBUTING.md  @vocalise
+/EDITORS.md       @vocalise
+/.github/         @vocalise
+
+# Once co-editors accept their invitations, replace the default line above with:
+# /docs/          @getscelto @lukefacesign @alexandresaiz
