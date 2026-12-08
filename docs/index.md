@@ -257,13 +257,13 @@ The Payment Provider adds `"mandate_formats": ["ap2"]` and `"provider_jwks_uri"`
 
 This is AP2's Direct mode, behind a Poppy `user` approval. Signed user approvals are on Poppy's roadmap, which anticipates a signature over the terms with a key the User registered with the Company. This level provides that evidence through the Payment Provider instead, so the Payee does not have to register every User's key. Before the User approves, the Payment Provider's Trusted Surface MUST display:
 
-- The Payee's name and domain.
+- The Payee's name and domain. The name is `organization.name` from the Payee's own `poppy.json` for the domain in `terms`, not a name the Personal Agent supplied.
 - The amount, currency and payee, taken from the Operation's `terms`.
 - The Operation's `summary`, with no links, images or HTML rendered.
 - Any disclosure text the Payment Provider must show, such as credit disclosures required by law.
 - The terms of any offer the User selected.
 
-Everything shown about the purchase comes from the Operation whose `operation_ref` the Payment Provider recomputed (section 3.3), or from the Payment Provider itself. The Trusted Surface MUST NOT show text the Personal Agent supplied, such as its own description of the purchase.
+Everything shown about the purchase comes from the Operation whose `operation_ref` the Payment Provider recomputed (section 3.3), or from the Payment Provider itself. The Trusted Surface MUST NOT show text the Personal Agent supplied about the purchase, such as its own description of it.
 
 Poppy adds three fields to the checkout content the User signs:
 
@@ -456,7 +456,7 @@ Proposed acceptance criteria for any implementation, independent of the rail. Th
 | 1 | An amount has more decimals than the currency allows | Refused; conversion never rounds |
 | 2 | A Payee requires a mandate and the request has none, or a stripped one | Refused; no unsigned fallback |
 | 2 | The approval surface is shown for a paid Operation | It shows the amount, currency and payee from `terms` before the User approves, and `display_hash` covers them |
-| 2 | The `summary` states one amount and `terms` another | The amount shown as the amount to approve is the one in `terms` |
+| 2 | The `summary` states one amount and `terms` another | If the approval surface is shown, the amount presented for approval is the one in `terms` |
 | 2 | The Personal Agent sends its own description of the purchase with the payment request | It is not shown on the approval surface |
 | 3 | The Payee declines an agent approval | Nothing performed or charged; the agent does not resend the approval and asks the User before any new revision |
 | 3 | Two concurrent payments compete for the last of a mandate's budget | Reservation is atomic; both cannot spend the same remaining amount |
