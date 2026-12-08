@@ -122,9 +122,9 @@ A paid action is an Operation, as in `operations` version 3, with these addition
 - **Full total.** The amount MUST be the full amount the User will be charged, including tax and shipping. There is no checkout page left to add them once the agent pays.
 - **Payment details in `terms`.** The amount, currency and payee MUST sit inside `terms`, so the Operation reference binds them.
 - **Whole seconds.** `expires_at` MUST be in whole seconds. A fractional second is refused, not rounded.
-- **Amounts.** An amount in `terms`, and the `amount` of a credential, is a decimal string: one or more digits, optionally followed by `.` and fractional digits. Beyond the currency's ISO 4217 minor-unit exponent, fractional digits may only be zeros, so `"5400.00"` JPY is 5400 and `"0.5"` JPY is refused. It has no sign, exponent, grouping separator or whitespace. `currency` is an ISO 4217 alphabetic code. A Payee MUST refuse an amount it cannot convert to minor units exactly, and MUST NOT round it or attempt the charge.
+- **Amounts.** A fiat amount in `terms`, and the `amount` of a credential for it, is a decimal string: one or more digits, optionally followed by `.` and fractional digits. Beyond the currency's ISO 4217 minor-unit exponent, fractional digits may only be zeros, so `"5400.00"` JPY is 5400 and `"0.5"` JPY is refused. It has no sign, exponent, grouping separator or whitespace. `currency` is an ISO 4217 alphabetic code. A Payee MUST refuse an amount it cannot convert to minor units exactly, and MUST NOT round it or attempt the charge. An amount paid with the `x402` instrument type, such as USDC, follows x402's own amount and asset format instead (5.5); the Payee still MUST NOT round it.
 - **The amount as written.** The Operation reference hashes the amount string as written, so `"10.75"` and `"10.750"` KWD are the same amount but give different references. The Payee writes `terms` in the form it will charge. A credential's `amount` is compared with `terms` by value, in minor units.
-- **Numbers in `terms`.** Amounts are strings. Any other number in `terms` whose absolute value is greater than 9007199254740991 is refused, not rounded, as in the Operation reference (#128).
+- **Numbers in `terms`.** Amounts are strings. Any other number in `terms` is read as a double, as RFC 8785 does. If its absolute value is then greater than 9007199254740991 it is refused, not rounded, even where a double holds it exactly, as in the Operation reference (#128).
 - **Changes.** Any change to the total is a new revision, which needs a new credential. Amount ceilings are used only for tips and pre-authorisation holds.
 
 **Operation reference.** `operation_ref` is the Operation reference defined in #74 (also adopted by #71). Implementers MUST normalise `expires_at` to UTC whole seconds before hashing: an offset or milliseconds gives a different hash for the same moment. Test vectors are in Appendix B.
@@ -453,7 +453,7 @@ Proposed acceptance criteria for any implementation, independent of the rail. Th
 | 1 | A retry changes the payer or account, the Company, or approved terms | Reuse of the existing authorisation or idempotency context is rejected |
 | 1 | The action completes and the Payee collects payment afterwards | Valid without a credential; `action_status: completed`, no payment object |
 | 1 | `expires_at` has a fractional second | Refused; an offset or `.000Z` form of the same moment gives the same `operation_ref` |
-| 1 | An amount has more decimals than the currency allows | Refused; conversion never rounds |
+| 1 | An amount cannot be converted to minor units exactly | Refused; conversion never rounds |
 | 1 | An amount has a sign, an exponent, a grouping separator or whitespace | Refused; nothing charged |
 | 1 | The credential's `amount` is written differently from `terms` but is the same value (`"10.75"` for `"10.750"` KWD) | Accepted; the amounts are compared in minor units |
 | 2 | A Payee requires a mandate and the request has none, or a stripped one | Refused; no unsigned fallback |
