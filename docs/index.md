@@ -482,3 +482,23 @@ The summary's "×" (U+00D7) is deliberate: an implementation that escapes it as 
 ### B.3 Amounts
 
 "34.90" USD converts to 3490 minor units exactly. "34.905" USD is refused.
+
+### B.4 Other currencies
+
+The same Operation as B.2, with only the summary's total and `terms` changed.
+
+```json
+{"operation_id":"ord_9Qx2","revision":"rev_2","summary":"Order: 1 × Canvas tote, total 5400 JPY, from shop.example","terms":{"total":"5400","currency":"JPY","payee":"shop.example"},"expires_at":"2026-11-28T11:00:00Z"}
+```
+
+- As written → `KBC_89ogqbhNeRAkAmOHpeLvJGhmr3uCtBpQcLtaV7o`
+- `expires_at` `2026-11-28T20:00:00+09:00` → the same value
+
+```json
+{"operation_id":"ord_9Qx2","revision":"rev_2","summary":"Order: 1 × Canvas tote, total 10.750 KWD, from shop.example","terms":{"total":"10.750","currency":"KWD","payee":"shop.example"},"expires_at":"2026-11-28T11:00:00Z"}
+```
+
+- As written → `IirdrLTpPay1UDs5mMjZGlnn869eHw6DAyAkORoWaBU`
+- `terms.total` `"10.75"`, all else unchanged → `VmjAyxNKuq-y-jfa46uu3szFUBm9xGezST3wYyEKLzA`. The same amount gives a different reference, because the string is hashed as written.
+
+Produced by two implementations at Scelto, one in TypeScript and one in Python, written separately. Both also reproduce B.2. Also reproduced by APS, FaceSign and MONEI.
