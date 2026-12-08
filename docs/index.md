@@ -145,7 +145,7 @@ Sent in the Personal Agent's Session at the Payment Provider, carrying the Opera
 }
 ```
 
-The Payment Provider MUST check that the payee domain is one the agent discovered and matches the payee in `terms`, and that `operation_ref` recomputes to the same value. It takes the amount and currency from `terms`. It MAY return its own Operation to get the User's approval on its own page.
+The Payment Provider MUST check that the payee domain is one the agent discovered and matches the payee in `terms`, and that `operation_ref` recomputes to the same value. It takes the amount and currency from `terms`. It MAY return its own Operation to get the User's approval on its own page. If it does, that page follows the display rules of section 4.3.
 
 ### 3.4 Payment credential: Payment Provider to Personal Agent
 
@@ -257,10 +257,13 @@ The Payment Provider adds `"mandate_formats": ["ap2"]` and `"provider_jwks_uri"`
 
 This is AP2's Direct mode, behind a Poppy `user` approval. Signed user approvals are on Poppy's roadmap, which anticipates a signature over the terms with a key the User registered with the Company. This level provides that evidence through the Payment Provider instead, so the Payee does not have to register every User's key. Before the User approves, the Payment Provider's Trusted Surface MUST display:
 
-- The Payee's name and domain.
+- The Payee's name and domain. The name is `organization.name` from the Payee's own `poppy.json` for the domain in `terms`, not a name the Personal Agent supplied.
+- The amount, currency and payee, taken from the Operation's `terms`.
 - The Operation's `summary`, with no links, images or HTML rendered.
 - Any disclosure text the Payment Provider must show, such as credit disclosures required by law.
 - The terms of any offer the User selected.
+
+Everything shown about the purchase comes from the Operation whose `operation_ref` the Payment Provider recomputed (section 3.3), or from the Payment Provider itself. The Trusted Surface MUST NOT show text the Personal Agent supplied about the purchase, such as its own description of it.
 
 Poppy adds three fields to the checkout content the User signs:
 
@@ -389,7 +392,7 @@ Returns depend on the Payee's own rules, such as the return window, conditions, 
 - **No underlying instrument in the agent.** The agent sees only a payee-bound, amount-capped, short-lived credential, never the User's real card number.
 - **Key binding.** The Payment Provider issues credentials only within a Session bound to the agent's key, as the specification requires.
 - **Substituted payees.** Prompt injection could make an agent request a credential for the wrong domain. The Payment Provider shows the payee domain on its approval page, and the payee is bound into `terms` and the mandate, so the credential fails at any other Payee.
-- **Summary and terms mismatch.** The Payee writes both. The Payment Provider SHOULD compare them and refuse when the amounts differ.
+- **Summary and terms mismatch.** The Payee writes both. The Trusted Surface shows the amount and payee from `terms` (section 4.3), so the User approves what the credential is bound to. The Payment Provider SHOULD also compare the two and refuse when the amounts differ.
 - **Signed Operations.** Where the Payee takes mandates, it signs its Operation as AP2's checkout, so the Payment Provider need not trust the agent's relay. Otherwise, its checks on `operation_ref` and `terms` are the protection.
 - **Pairwise identifiers.** User identifiers are pairwise per Payee, so Payees cannot link a User through the Payment Provider.
 - **Data minimisation.** The Payment Provider needs only the payee, amount, currency and Operation reference. When the User's mandate does not depend on line items, the agent MAY send only those.
@@ -452,6 +455,9 @@ Proposed acceptance criteria for any implementation, independent of the rail. Th
 | 1 | `expires_at` has a fractional second | Refused; an offset or `.000Z` form of the same moment gives the same `operation_ref` |
 | 1 | An amount has more decimals than the currency allows | Refused; conversion never rounds |
 | 2 | A Payee requires a mandate and the request has none, or a stripped one | Refused; no unsigned fallback |
+| 2 | The approval surface is shown for a paid Operation | It shows the amount, currency and payee from `terms` before the User approves, and `display_hash` covers them |
+| 2 | The `summary` states one amount and `terms` another | If the approval surface is shown, the amount presented for approval is the one in `terms` |
+| 2 | The Personal Agent sends its own description of the purchase with the payment request | It is not shown on the approval surface |
 | 3 | The Payee declines an agent approval | Nothing performed or charged; the agent does not resend the approval and asks the User before any new revision |
 | 3 | Two concurrent payments compete for the last of a mandate's budget | Reservation is atomic; both cannot spend the same remaining amount |
 | 3 | The mandate is revoked while an authorisation is reserved | No new credentials; accepted work and reservations reconciled as in section 6.2 |
