@@ -262,7 +262,7 @@ This is AP2's Direct mode, behind a Poppy `user` approval. Signed user approvals
 - Any disclosure text the Payment Provider must show, such as credit disclosures required by law.
 - The terms of any offer the User selected.
 
-Poppy adds three fields to the checkout content the User signs:
+Poppy adds three fields to the checkout content the User signs, and in markets that require Strong Customer Authentication, an `authentication` member (section 4.7):
 
 ```json
 "poppy": {
@@ -304,6 +304,35 @@ The Payee verifies mandates as AP2's Merchant rules require, which it MAY delega
 5. If `offer` is present, the purchase is booked on that offer.
 
 User identifiers MUST be pairwise. A Payee that does not take mandates relies on the Personal Agent's statement, as operations section 8.1 describes.
+
+### 4.7 Strong Customer Authentication (EEA and UK)
+
+In the European Economic Area and the UK, a payment the payer initiates electronically generally needs Strong Customer Authentication (SCA) under PSD2 Article 97. For a remote payment, the authentication is dynamically linked to the amount and the payee (Commission Delegated Regulation (EU) 2018/389, Article 5). This section relates SCA to the mandates above, so a Payee does not ask the User for a second approval where SCA already ran.
+
+- **The Trusted Surface is where SCA runs.** In these markets, the Trusted Surface of section 4.3 is the payer's bank, the issuer's authentication step, or a Payment Provider performing SCA for them. The Personal Agent MUST NOT hold or relay the User's authentication elements.
+- **Dynamic linking.** The amount and payee the User authenticates against MUST be the ones in `terms`, so `display_hash` covers them.
+- **Evidence, not proof.** A recorded authentication is not in itself enough to prove that the User authorised the payment (PSD2 Article 72(2)). The checkout content therefore carries how the User approved, and the Payee decides what that evidence is worth:
+
+```json
+"poppy": {
+  "display_hash": "…",
+  "authentication": {
+    "amr": ["fpt", "hwk"],
+    "channel": "out_of_band",
+    "sca_exemption": null
+  }
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `amr` | The authentication methods used, as values from the OpenID Connect registry (RFC 8176) |
+| `channel` | `out_of_band` when the User approved on a device or app the Personal Agent does not control, such as a bank or wallet app; otherwise `in_session` |
+| `sca_exemption` | `null` when SCA ran. Otherwise the exemption the Payment Provider or issuer applied under Chapter III of Regulation 2018/389: `trusted_beneficiary`, `recurring`, `low_value` or `transaction_risk_analysis` |
+
+- **Channels are not equivalent.** A password and a texted code (`["pwd", "sms"]`) entered within the Personal Agent's session can be completed by an agent holding both. A biometric in the bank's app cannot. A Payee MAY require `out_of_band` above an amount it sets.
+- **Exemptions.** The Payment Provider or issuer decides whether to apply an exemption; the Personal Agent never asserts one. Under scheme rules, liability for fraud can move to the party that applies it.
+- **Payee-initiated payments.** Charges the Payee initiates under a mandate the User gave earlier, such as card merchant-initiated transactions or SEPA Direct Debit collections, are outside SCA. Their evidence sits at the moment the mandate is created (section 9, recurring payments).
 
 ## 5. Payment instrument types
 
@@ -452,6 +481,8 @@ Proposed acceptance criteria for any implementation, independent of the rail. Th
 | 1 | `expires_at` has a fractional second | Refused; an offset or `.000Z` form of the same moment gives the same `operation_ref` |
 | 1 | An amount has more decimals than the currency allows | Refused; conversion never rounds |
 | 2 | A Payee requires a mandate and the request has none, or a stripped one | Refused; no unsigned fallback |
+| 2 | In an SCA market, the User authenticated with a password and texted code inside the agent's session | `authentication.channel` is `in_session`; a Payee that requires `out_of_band` for that amount refuses |
+| 2 | An exemption was applied and SCA did not run | `sca_exemption` names it; the Personal Agent cannot set or change it |
 | 3 | The Payee declines an agent approval | Nothing performed or charged; the agent does not resend the approval and asks the User before any new revision |
 | 3 | Two concurrent payments compete for the last of a mandate's budget | Reservation is atomic; both cannot spend the same remaining amount |
 | 3 | The mandate is revoked while an authorisation is reserved | No new credentials; accepted work and reservations reconciled as in section 6.2 |
