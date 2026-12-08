@@ -479,6 +479,10 @@ The Operation reference is defined in #74. In summary: the SHA-256 of the RFC 87
 
 The summary's "×" (U+00D7) is deliberate: an implementation that escapes it as `×` gets a different value.
 
+### B.3 Amounts
+
+"34.90" USD converts to 3490 minor units exactly. "34.905" USD is refused.
+
 ### B.4 Other currencies
 
 The same Operation as B.2, with only the summary's total and `terms` changed.
@@ -497,8 +501,4 @@ The same Operation as B.2, with only the summary's total and `terms` changed.
 - As written → `IirdrLTpPay1UDs5mMjZGlnn869eHw6DAyAkORoWaBU`
 - `terms.total` `"10.75"`, all else unchanged → `VmjAyxNKuq-y-jfa46uu3szFUBm9xGezST3wYyEKLzA`. The same amount gives a different reference, because the string is hashed as written.
 
-Produced by two implementations at Scelto, one in TypeScript and one in Python, written separately. Both also reproduce B.2.
-
-### B.3 Amounts
-
-"34.90" USD converts to 3490 minor units exactly. "34.905" USD is refused.
+Produced by two implementations at Scelto, one in TypeScript and one in Python, written separately. Both also reproduce B.2. Also reproduced by APS, FaceSign and MONEI.
