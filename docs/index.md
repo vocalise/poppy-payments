@@ -435,16 +435,16 @@ This extension does not define the handler itself; that belongs in UCP's payment
 8. **First-time buyers.** A User with no account can approve in a signed-out Session, but the Payee still needs an email and, for goods, a delivery address. Should a Payment Provider supply these, with consent per Payee and only the fields requested?
 9. **Financing offers.** Should `offer` and the offer-discovery proposal in #65 be merged, or kept as separate extensions that reference each other?
 10. **Upstreaming to AP2.** Which additions should be offered to the FIDO Payments Technical Working Group: budget reservation, richer receipt outcomes, and `display_hash`?
-11. **Recurring payments.** Not yet in scope (see the README). Store subscriptions, instalments and insurance premiums share one shape: a first payment the User approves now, then later charges the Payee starts without them. A starting point, from @musawirali's sketch on #61:
-    - A **mandate attestation**, issued once when the User approves the schedule. It names the payee, a cap per charge, how often charges come and an end date, bound to the Operation's terms.
-    - **Each later charge** references the mandate and stays within its limits, with no new prompt.
+11. **Recurring payments.** Not yet in scope (see the README). Store subscriptions, instalments and insurance premiums share one shape: a first payment the User approves now, then later charges the Payee starts without them. A starting point, from @musawirali's sketch on #61, kept in AP2's terms:
+    - An **AP2 open mandate**, which the User approves once on the Trusted Surface when they approve the schedule. AP2's constraints already include allowed payees, an amount range and recurrence (4.4), so it names the payee, a cap per charge and how often charges come. It is bound to the Operation's terms through `operation_ref`. Whether an end date fits AP2's existing constraints is part of the question.
+    - **Each later charge** is a closed mandate within it and stays within its limits, with no new prompt.
     - **A charge above the cap or after the end date** needs a new Operation and a new approval.
 
     For a store, the common case is a subscription: coffee every four weeks, say. The User approves the first order and the schedule together. Renewals at the same price or below need nothing more. A price rise above the cap starts a new Operation. Open points:
     - **Where the schedule lives.** In the first Operation's `terms`, so `operation_ref` binds the first order and the schedule together, or in a separate mandate Operation?
     - **Ending a mandate.** Can the User end it at the Payee, at the Payment Provider, or both, and how does the other party learn of it? A push notification (#22) could tell the agent.
     - **The Company's own step.** Creating the mandate is one approval that covers every later charge. Should a Payee be able to require that the User approve it on the Payee's own page (#128)?
-    - **Rails.** Cards treat later charges as merchant-initiated transactions that reference the first. SEPA Direct Debit and US recurring bank debits run under a mandate given once. Can one mandate attestation map onto each?
+    - **Rails.** Cards treat later charges as merchant-initiated transactions that reference the first. SEPA Direct Debit and US recurring bank debits run under a mandate given once. Can one AP2 open mandate map onto each? For SEPA Core Direct Debit, @alexandresaiz noted on this PR that every collection already carries the mandate reference, and the payer's own bank can cap collections by amount and frequency, so creating the mandate would map onto mandate creation and each later charge would cite its reference.
     - **Failed renewals.** How many retries, and how the User and the agent are told before the subscription lapses.
 
 ## Appendix A. Interoperability test matrix
