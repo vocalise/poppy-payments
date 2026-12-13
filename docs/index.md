@@ -262,7 +262,7 @@ This is AP2's Direct mode, behind a Poppy `user` approval. Signed user approvals
 - Any disclosure text the Payment Provider must show, such as credit disclosures required by law.
 - The terms of any offer the User selected.
 
-Poppy adds three fields to the checkout content the User signs, and in markets that require Strong Customer Authentication, an `authentication` member (section 4.7):
+Poppy adds three fields to the checkout content the User signs:
 
 ```json
 "poppy": {
@@ -274,6 +274,26 @@ Poppy adds three fields to the checkout content the User signs, and in markets t
 
 `display_hash` covers the exact rendered content, so disclosures and offer terms are part of what is signed. The Payment Provider keeps the displayed content for disputes. `offer` is null when no offer was selected; when present, the purchase MUST be booked on that offer. How agents discover offers is proposed in #65.
 
+In its own link (section 4.5), the Payment Provider MAY also say how the User authenticated for this approval. This is the Payment Provider's statement and not part of the content the User signs, because the method is known only once the User has authenticated:
+
+```json
+"authentication": {
+  "amr": ["fpt", "hwk"],
+  "channel": "out_of_band"
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `amr` | The authentication methods the User completed, as values from the Authentication Method Reference Values registry (RFC 8176) |
+| `channel` | `out_of_band` when the Payment Provider believes the User approved on a device or app the Personal Agent does not control, such as a bank or wallet app; otherwise `in_session` |
+
+`authentication` applies in every market, because an agent that holds a password and can read a texted code can complete an approval anywhere.
+
+- **The method carries the weight.** A password and a texted code (`["pwd", "sms"]`) can be completed by an agent holding both. A fingerprint or a face (`fpt`, `face`) is what an agent cannot supply.
+- **The channel only supports it.** `out_of_band` is the Payment Provider's belief, not something it can check: an agent that controls the User's phone or desktop can reach the bank's app too. A Payee SHOULD NOT rely on `channel` alone.
+- **The Payee decides what the evidence is worth.** A Payee MAY require particular methods above an amount it sets. The Personal Agent cannot set or change `authentication`, because it sits in the link the Payment Provider signs.
+
 ### 4.4 Level 3: delegated purchases
 
 This is AP2's Autonomous mode, behind a Poppy `agent` approval. Operations version 3 lets a Personal Agent approve on an instruction the User gave it, such as "go ahead with any exchange under $20". At Level 3, that instruction is an AP2 open mandate the User approved on the Trusted Surface, with constraints in AP2's types (allowed payees, allowed instruments, amount range, budget, recurrence, execution date). The agent signs closed mandates within it, and the Payee can verify that the approval falls within what the User authorised. Budget enforcement is in section 6.2.
@@ -281,6 +301,7 @@ This is AP2's Autonomous mode, behind a Poppy `agent` approval. Operations versi
 - The approval's `reference` (operations section 6) MAY identify the Payment Provider's record of the mandate. As operations requires, it MUST differ for each Payee.
 - A Payee MAY decline an agent approval with `approval_declined`, as operations section 6 allows. `delegated_max` and `accepts_mandate` tell the agent in advance which agent approvals the Payee will accept, so the User is not asked to set up purchases the Payee will refuse.
 - If the Payee declines, or answers with a new revision, the Personal Agent MUST ask the User, as operations section 5 requires.
+- `authentication` (section 4.3), when present, describes how the User authenticated to approve the open mandate. The closed mandates the agent signs add none.
 
 ### 4.5 Key custody
 
@@ -291,7 +312,7 @@ The profile does not require a particular key custody architecture: protecting a
 - The signing method MUST meet an assurance level appropriate to the payment, such as Level of Assurance High where that framework applies.
 - The Payment Provider MUST NOT be able to produce a User signature without the User's authentication.
 
-Passkeys on the User's device are RECOMMENDED for human-present approval. HSM- or KMS-backed remote signing, such as the remote secure devices the EU Digital Identity Wallet framework allows, is acceptable where it meets the same requirements. Separately, the Payment Provider signs only its own link: that it issued `credential_id` under the mandate, verifiable against `provider_jwks_uri`.
+Passkeys on the User's device are RECOMMENDED for human-present approval. HSM- or KMS-backed remote signing, such as the remote secure devices the EU Digital Identity Wallet framework allows, is acceptable where it meets the same requirements. Separately, the Payment Provider signs only its own link: that it issued `credential_id` under the mandate and, where it records it, how the User authenticated (`authentication`, section 4.3). The link is verifiable against `provider_jwks_uri`.
 
 ### 4.6 What the Payee checks
 
@@ -302,36 +323,31 @@ The Payee verifies mandates as AP2's Merchant rules require, which it MAY delega
 3. `operation_ref` matches the revision it issued, and the revision has not expired. Any change to approval-bound data means the mandate cannot authorise the changed payment.
 4. For `delegated`, the transaction falls within the signed constraints and `delegated_max`.
 5. If `offer` is present, the purchase is booked on that offer.
+6. Where it requires particular authentication methods for the amount, `authentication` in the Payment Provider's link lists them.
 
 User identifiers MUST be pairwise. A Payee that does not take mandates relies on the Personal Agent's statement, as operations section 8.1 describes.
 
 ### 4.7 Strong Customer Authentication (EEA and UK)
 
-In the European Economic Area and the UK, a payment the payer initiates electronically generally needs Strong Customer Authentication (SCA) under PSD2 Article 97. For a remote payment, the authentication is dynamically linked to the amount and the payee (Commission Delegated Regulation (EU) 2018/389, Article 5). This section relates SCA to the mandates above, so a Payee does not ask the User for a second approval where SCA already ran.
+In the European Economic Area, a payment the payer initiates electronically generally needs Strong Customer Authentication (SCA) under PSD2 Article 97. For a remote payment, the authentication is dynamically linked to the amount and the payee (Commission Delegated Regulation (EU) 2018/389, Article 5). In the UK, the same requirements come from regulation 100 of the Payment Services Regulations 2017 and Article 5 of the FCA's technical standards on strong customer authentication (the UK SCA-RTS). This section relates SCA to the mandates above, so a Payee does not ask the User for a second approval where SCA already ran. It adds only what is specific to these markets; `authentication` itself is defined in section 4.3.
 
 - **The Trusted Surface is where SCA runs.** In these markets, the Trusted Surface of section 4.3 is the payer's bank, the issuer's authentication step, or a Payment Provider performing SCA for them. The Personal Agent MUST NOT hold or relay the User's authentication elements.
 - **Dynamic linking.** The amount and payee the User authenticates against MUST be the ones in `terms`, so `display_hash` covers them.
-- **Evidence, not proof.** A recorded authentication is not in itself enough to prove that the User authorised the payment (PSD2 Article 72(2)). The checkout content therefore carries how the User approved, and the Payee decides what that evidence is worth:
+- **Evidence, not proof.** A recorded authentication is not in itself enough to prove that the User authorised the payment (PSD2 Article 72(2); in the UK, regulation 75(3) of the Payment Services Regulations 2017). `authentication` is evidence for the Payee to weigh, as section 4.3 says.
+- **Exemptions.** The Payment Provider or issuer decides whether to apply an exemption; the Personal Agent never asserts one. Under scheme rules, liability for fraud can move to the party that applies it. In these markets, `authentication` in the Payment Provider's link therefore also carries `sca_exemption`. When an exemption was applied, `amr` lists only what the User actually completed, which can be nothing:
 
 ```json
-"poppy": {
-  "display_hash": "…",
-  "authentication": {
-    "amr": ["fpt", "hwk"],
-    "channel": "out_of_band",
-    "sca_exemption": null
-  }
+"authentication": {
+  "amr": ["fpt", "hwk"],
+  "channel": "out_of_band",
+  "sca_exemption": null
 }
 ```
 
 | Field | Meaning |
 | --- | --- |
-| `amr` | The authentication methods used, as values from the OpenID Connect registry (RFC 8176) |
-| `channel` | `out_of_band` when the User approved on a device or app the Personal Agent does not control, such as a bank or wallet app; otherwise `in_session` |
-| `sca_exemption` | `null` when SCA ran. Otherwise the exemption the Payment Provider or issuer applied under Chapter III of Regulation 2018/389: `trusted_beneficiary`, `recurring`, `low_value` or `transaction_risk_analysis` |
+| `sca_exemption` | `null` when SCA ran. Otherwise the exemption the Payment Provider or issuer applied under Chapter III of Regulation 2018/389 or of the UK SCA-RTS: `trusted_beneficiary`, `recurring`, `low_value` or `transaction_risk_analysis` |
 
-- **Channels are not equivalent.** A password and a texted code (`["pwd", "sms"]`) entered within the Personal Agent's session can be completed by an agent holding both. A biometric in the bank's app cannot. A Payee MAY require `out_of_band` above an amount it sets.
-- **Exemptions.** The Payment Provider or issuer decides whether to apply an exemption; the Personal Agent never asserts one. Under scheme rules, liability for fraud can move to the party that applies it.
 - **Payee-initiated payments.** Charges the Payee initiates under a mandate the User gave earlier, such as card merchant-initiated transactions or SEPA Direct Debit collections, are outside SCA. Their evidence sits at the moment the mandate is created (section 9, recurring payments).
 
 ## 5. Payment instrument types
@@ -481,8 +497,8 @@ Proposed acceptance criteria for any implementation, independent of the rail. Th
 | 1 | `expires_at` has a fractional second | Refused; an offset or `.000Z` form of the same moment gives the same `operation_ref` |
 | 1 | An amount has more decimals than the currency allows | Refused; conversion never rounds |
 | 2 | A Payee requires a mandate and the request has none, or a stripped one | Refused; no unsigned fallback |
-| 2 | In an SCA market, the User authenticated with a password and texted code inside the agent's session | `authentication.channel` is `in_session`; a Payee that requires `out_of_band` for that amount refuses |
-| 2 | An exemption was applied and SCA did not run | `sca_exemption` names it; the Personal Agent cannot set or change it |
+| 2 | The User authenticated with a password and a texted code, and the Payee requires a biometric method for that amount | `authentication.amr` in the Payment Provider's link is `["pwd", "sms"]`; the Payee refuses, whatever `channel` says |
+| 2 | In the EEA or UK, an exemption was applied and SCA did not run | `sca_exemption` in the Payment Provider's link names it; the Personal Agent cannot set or change it |
 | 3 | The Payee declines an agent approval | Nothing performed or charged; the agent does not resend the approval and asks the User before any new revision |
 | 3 | Two concurrent payments compete for the last of a mandate's budget | Reservation is atomic; both cannot spend the same remaining amount |
 | 3 | The mandate is revoked while an authorisation is reserved | No new credentials; accepted work and reservations reconciled as in section 6.2 |
