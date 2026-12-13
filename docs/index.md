@@ -477,7 +477,7 @@ The Operation reference is defined in #74. In summary: the SHA-256 of the RFC 87
 - `2026-11-28T11:00:00.250Z` → refused
 - Payee `other.example` → `rBVj0vVY7x4eElTE6gMTHzKpx2VAMj1w9Nhjn7YqdK0`; a Payee whose domain is not the payee refuses the mandate
 
-The summary's "×" (U+00D7) is deliberate: an implementation that escapes it as `×` gets a different value.
+The summary's "×" (U+00D7) is deliberate: an implementation that escapes it as `\u00d7` gets a different value.
 
 ### B.3 Amounts
 
