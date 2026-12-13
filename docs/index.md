@@ -316,6 +316,7 @@ Each method is an AP2 payment instrument `type`. For most small stores, `virtual
 | `processor_token` | A token minted by the store's own processor | The processor | Stores whose processor offers scoped agent tokens |
 | `issuer_token` | An issuer-specific token | The issuer, as Payment Provider | Private-label store cards |
 | `x402` | A signed x402 payment payload | x402 | Stablecoin payments |
+| `account_to_account` | A payment reference for a payment the User approved in their bank's app | The payer's bank, as Payment Provider, and the scheme | Instant account-to-account schemes, such as Bizum |
 
 ### 5.1 `virtual_card`
 
@@ -349,6 +350,29 @@ For cards on an issuer's own network, such as private-label store cards, where t
 ### 5.5 `x402`
 
 The signed x402 payment payload, following x402's own payment requirements and proof.
+
+### 5.6 `account_to_account`
+
+For instant account-to-account schemes where the User approves each payment in their own bank's app, such as Bizum in Spain. These schemes have no card number or token. The payer's bank is the Payment Provider: it holds the account, and its app is the Trusted Surface.
+
+The Payee names the scheme in discovery, for example `{ "type": "account_to_account", "scheme": "bizum" }`, so an agent knows in advance which Payment Providers can pay it. The bank lists `account_to_account` in its own `methods`.
+
+1. The Personal Agent sends the payment request of section 3.3 to the User's bank.
+2. The bank shows the amount and the payee from `terms` in its app, and the User authenticates there.
+3. The bank returns a credential whose `payload` is a payment reference:
+
+```json
+"payload": { "scheme": "bizum", "payment_reference": "…" }
+```
+
+4. The Personal Agent delivers the credential as in section 3.5. The Payee passes the reference to its processor, which confirms through the scheme that a payment with that reference, amount and payee was approved.
+
+- **The reference is not a means to pull money.** It identifies one approved payment, bound to `operation_ref`, the amount and the payee. A reference that the scheme does not confirm for the Payee's own account and the amount in `terms` MUST be treated as `declined`.
+- **Result.** `rail_reference` carries the scheme's identifier for the payment. `status` is `captured` once the scheme confirms it, and `settlement_status` follows section 3.6. Where the scheme has no separate authorisation to void, a failed action is put right with a refund (section 6.4).
+- **Human-present only.** The User approves each payment in the bank's app, so this type is used at Levels 1 and 2 and not for `delegated` purchases. In the EEA and UK, that approval is where Strong Customer Authentication runs (#8).
+- **The payer alias stays with the bank.** These schemes identify the payer by an alias, such as a phone number. The bank already knows the User, so the Payee does not need the alias to be paid (section 7).
+
+*Open: how the reference is redeemed in each scheme, and the refund fields, are to be drafted by MONEI against its Bizum integration. Today these schemes start the request from the Payee's side; that shape is open question 11.*
 
 ## 6. Operational guidance
 
@@ -393,6 +417,7 @@ Returns depend on the Payee's own rules, such as the return window, conditions, 
 - **Signed Operations.** Where the Payee takes mandates, it signs its Operation as AP2's checkout, so the Payment Provider need not trust the agent's relay. Otherwise, its checks on `operation_ref` and `terms` are the protection.
 - **Pairwise identifiers.** User identifiers are pairwise per Payee, so Payees cannot link a User through the Payment Provider.
 - **Data minimisation.** The Payment Provider needs only the payee, amount, currency and Operation reference. When the User's mandate does not depend on line items, the agent MAY send only those.
+- **Payer alias.** In account-to-account schemes the payer is identified by an alias, such as a phone number, which is personal data and the same at every Payee. With `account_to_account` the Payment Provider already knows the User, so the Personal Agent MUST NOT send the alias to a Payee unless the User has consented for that Payee, and a Payee that learns it MUST NOT use it to link the User across Sessions.
 - **Untrusted content.** Operation text is Company content, so the specification's untrusted-content rules apply at the Payment Provider too.
 
 ## 8. Relationship to other protocols
@@ -409,6 +434,7 @@ The extension ties Poppy's Session, Operation and approval to AP2's mandates and
 | Visa Trusted Agent Protocol, Mastercard agent verification | Complementary: they identify the agent to the network; Poppy identifies it to the Payee |
 | Private-label card networks | Use `issuer_token`; the issuer is Payment Provider and authoriser |
 | x402 | An instrument type; the credential is the signed x402 payload |
+| Instant account-to-account schemes, such as Bizum | Use `account_to_account`; the payer's bank is Payment Provider and the User approves in its app |
 | EMVCo agentic payment work | Card-specific intent and authentication data can travel in the credential `payload` |
 
 ### 8.1 Payees that use UCP
@@ -435,6 +461,7 @@ This extension does not define the handler itself; that belongs in UCP's payment
 8. **First-time buyers.** A User with no account can approve in a signed-out Session, but the Payee still needs an email and, for goods, a delivery address. Should a Payment Provider supply these, with consent per Payee and only the fields requested?
 9. **Financing offers.** Should `offer` and the offer-discovery proposal in #65 be merged, or kept as separate extensions that reference each other?
 10. **Upstreaming to AP2.** Which additions should be offered to the FIDO Payments Technical Working Group: budget reservation, richer receipt outcomes, and `display_hash`?
+11. **Payee-initiated account-to-account requests.** `account_to_account` (section 5.6) has the payer's bank issue a payment reference to the agent. Today these schemes run the other way: the Payee's acquirer sends the request, and the User approves it in the bank's app. Should the extension add a profile where the Personal Agent gives the Payee the payer's alias, with the User's consent, and no credential travels through the agent?
 
 ## Appendix A. Interoperability test matrix
 
@@ -451,6 +478,7 @@ Proposed acceptance criteria for any implementation, independent of the rail. Th
 | 1 | The action completes and the Payee collects payment afterwards | Valid without a credential; `action_status: completed`, no payment object |
 | 1 | `expires_at` has a fractional second | Refused; an offset or `.000Z` form of the same moment gives the same `operation_ref` |
 | 1 | An amount has more decimals than the currency allows | Refused; conversion never rounds |
+| 1 | An `account_to_account` reference is delivered to a different Payee, or for a different amount | The scheme does not confirm it; reported as `declined`, with `action_status: not_started` |
 | 2 | A Payee requires a mandate and the request has none, or a stripped one | Refused; no unsigned fallback |
 | 3 | The Payee declines an agent approval | Nothing performed or charged; the agent does not resend the approval and asks the User before any new revision |
 | 3 | Two concurrent payments compete for the last of a mandate's budget | Reservation is atomic; both cannot spend the same remaining amount |
