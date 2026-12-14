@@ -202,11 +202,12 @@ The Payee responds as it would without the extension, and adds:
 
 A captured payment with a failed action requires a void, refund or compensation under the rules of the rail used. Where AP2 mandates were used, the Payee also returns AP2's Checkout Receipt and the processor's Payment Receipt.
 
-**Four separate facts.** No single signature or hash establishes all of these, so each has its own authority:
+**Five separate facts.** No single signature or hash establishes all of these, so each has its own authority:
 
 | Fact | Authoritative party | Checkable reference |
 | --- | --- | --- |
-| The User authorised these terms | The User, through the mandate (Levels 2–3) | The mandate and `operation_ref` |
+| A key the User holds signed these terms | The User's key, through the mandate (Levels 2–3) | The mandate and `operation_ref` |
+| What the approval shows about the person and their answer | The Payment Provider | `claims` and `record` in its link (section 4.3) |
 | A credential was issued within that authority | The Payment Provider | `credential_id` |
 | Money moved | The rail | `rail_reference` |
 | The Payee did what was approved | The Payee | `payee_reference`, `action_status` |
@@ -294,6 +295,26 @@ In its own link (section 4.5), the Payment Provider MAY also say how the User au
 - **The channel only supports it.** `out_of_band` is the Payment Provider's belief, not something it can check: an agent that controls the User's phone or desktop can reach the bank's app too. A Payee SHOULD NOT rely on `channel` alone.
 - **The Payee decides what the evidence is worth.** A Payee MAY require particular methods above an amount it sets. The Personal Agent cannot set or change `authentication`, because it sits in the link the Payment Provider signs.
 
+`authentication` says how the User got in. It does not say what the approval shows about the person or their answer. In its own link, the Payment Provider MAY also list what it checked:
+
+```json
+"claims": ["person", "holder", "intent"],
+"record": { "kind": "display", "held_by": "provider" }
+```
+
+| Claim | What the Payment Provider checked |
+| --- | --- |
+| `person` | A live person took part, not the Personal Agent and not a replay |
+| `holder` | That person is the one this payment needs: the holder of the account or instrument it charges |
+| `intent` | That person was asked about these terms and gave their own answer |
+| `free` | No sign of coercion, coaching or deception was found |
+
+- **Only what was checked.** The Payment Provider lists a claim only when it checked it by a means the Personal Agent could not have completed. A click on a web page, a typed code and a solved puzzle support none of the four, because an agent driving a browser or reading an inbox produces the same result.
+- **Authentication answers who, and no more.** A biometric method in `amr` supports `person` and `holder`. It supports neither `intent` nor `free`. In an authorised push payment scam, the customer's own fingerprint approves the payment.
+- **No warranty.** A claim reports what was checked and found when the User approved. It is not an assurance about the payment, and it allocates no liability.
+- **The record.** `record` says what exists for a person to review later. `kind` is `display`, the content as shown, or `recording`, a recording of the User answering. `held_by` is `provider` or `payee`, and `until` MAY give the date it is kept to. The record stays with its holder and is never sent in the protocol. A Payment Provider that lists `intent` or `free` MUST include `record`.
+- **The Payee decides.** A Payee MAY require particular claims above an amount it sets. The Personal Agent cannot set or change `claims` or `record`, because they sit in the link the Payment Provider signs.
+
 ### 4.4 Level 3: delegated purchases
 
 This is AP2's Autonomous mode, behind a Poppy `agent` approval. Operations version 3 lets a Personal Agent approve on an instruction the User gave it, such as "go ahead with any exchange under $20". At Level 3, that instruction is an AP2 open mandate the User approved on the Trusted Surface, with constraints in AP2's types (allowed payees, allowed instruments, amount range, budget, recurrence, execution date). The agent signs closed mandates within it, and the Payee can verify that the approval falls within what the User authorised. Budget enforcement is in section 6.2.
@@ -324,6 +345,7 @@ The Payee verifies mandates as AP2's Merchant rules require, which it MAY delega
 4. For `delegated`, the transaction falls within the signed constraints and `delegated_max`.
 5. If `offer` is present, the purchase is booked on that offer.
 6. Where it requires particular authentication methods for the amount, `authentication` in the Payment Provider's link lists them.
+7. Where it requires particular claims for the amount, `claims` in the Payment Provider's link lists them, with a `record` wherever `intent` or `free` is listed.
 
 User identifiers MUST be pairwise. A Payee that does not take mandates relies on the Personal Agent's statement, as operations section 8.1 describes.
 
@@ -439,6 +461,9 @@ Returns depend on the Payee's own rules, such as the return window, conditions, 
 - **Pairwise identifiers.** User identifiers are pairwise per Payee, so Payees cannot link a User through the Payment Provider.
 - **Data minimisation.** The Payment Provider needs only the payee, amount, currency and Operation reference. When the User's mandate does not depend on line items, the agent MAY send only those.
 - **Untrusted content.** Operation text is Company content, so the specification's untrusted-content rules apply at the Payment Provider too.
+- **Rules for agents.** A rule for Personal Agents binds only the agents that follow it. A Payee or Payment Provider cannot tell an agent that keeps the rules from one that has been altered or is hostile, so no claim rests on the agent's conduct or on anything the agent reports.
+- **Deceived or pressured Users.** A User who was deceived or pressured into approving produces a valid mandate. Unless the Payment Provider's link lists `free`, nothing in the evidence speaks to that.
+- **Records are personal data.** The holder keeps a record under its own data protection obligations, and shares it only for a dispute or as the law requires.
 
 ## 8. Relationship to other protocols
 
@@ -499,6 +524,8 @@ Proposed acceptance criteria for any implementation, independent of the rail. Th
 | 2 | A Payee requires a mandate and the request has none, or a stripped one | Refused; no unsigned fallback |
 | 2 | The User authenticated with a password and a texted code, and the Payee requires a biometric method for that amount | `authentication.amr` in the Payment Provider's link is `["pwd", "sms"]`; the Payee refuses, whatever `channel` says |
 | 2 | In the EEA or UK, an exemption was applied and SCA did not run | `sca_exemption` in the Payment Provider's link names it; the Personal Agent cannot set or change it |
+| 2 | A Payee requires `intent` for the amount, and the Payment Provider's link lists only `person` and `holder` | The Payee refuses, whatever `authentication` says |
+| 2 | The Payment Provider's link lists `intent` or `free` without a `record` | The Payee treats the claim as absent |
 | 3 | The Payee declines an agent approval | Nothing performed or charged; the agent does not resend the approval and asks the User before any new revision |
 | 3 | Two concurrent payments compete for the last of a mandate's budget | Reservation is atomic; both cannot spend the same remaining amount |
 | 3 | The mandate is revoked while an authorisation is reserved | No new credentials; accepted work and reservations reconciled as in section 6.2 |
